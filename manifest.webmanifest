@@ -1,0 +1,16 @@
+{
+  "name": "うごく作戦ボード 3x3",
+  "short_name": "作戦ボード3x3",
+  "description": "3x3バスケットボール専用の作戦ボード。18の戦術を守備の対応つきで再生し、スコアシートも使える。",
+  "lang": "ja",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F3EE",
+  "theme_color": "#F6F3EE",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
