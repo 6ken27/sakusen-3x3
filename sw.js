@@ -1,6 +1,6 @@
 // オフラインでも使えるように、アプリのファイルを端末に保存する
-const CACHE = 'sakusen-3x3-v1';
-const FILES = ['./', './index.html', './plays.js', './engine.js', './app.js', './game.js', './scout.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'sakusen-3x3-v4';
+const FILES = ['./', './index.html', './plays.js', './engine.js', './app.js', './game.js', './scout.js', './data.js', './video.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

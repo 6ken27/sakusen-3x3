@@ -37,12 +37,14 @@ function sList(){const l=sLoad();
 function sDetail(){
   $('scout').innerHTML=`<div class="gtop"><button id="sback" aria-label="一覧へ" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;color:var(--sub);flex:none"><svg class="ic"><use href="#i-back"/></svg></button>
      <input class="inp" id="sname" placeholder="相手チーム名" value="${esc(SC.name)}" maxlength="30" style="flex:1;font-size:16px;font-weight:700;height:40px">
-     <button class="btn sm" id="sdel"><svg class="ic"><use href="#i-trash"/></svg>削除</button></div>
+     <button class="btn sm" id="srep"><svg class="ic"><use href="#i-print"/></svg>レポート</button><button class="btn sm" id="sdel"><svg class="ic"><use href="#i-trash"/></svg>削除</button></div>
    <div class="scgrid"><div><div id="svwrap"></div><div class="card tblock"><h3>記録<small id="scount"></small></h3><div id="srecs"></div></div></div>
      <div><div class="card"><div class="seg2" id="sside"><button data-v="o">相手の攻撃</button><button data-v="d">相手の守備</button></div><div id="stag"></div></div></div></div>
+   <div class="card" style="margin-top:12px"><h3>対策メモ<small>レポートに載ります</small></h3><textarea class="inp" id="smemo" rows="4" maxlength="800" style="height:auto;padding:10px 12px;line-height:1.6;resize:vertical" placeholder="止める選手・止める形、こちらが狙う形などを書きます">${esc(SC.memo||'')}</textarea></div>
    <div class="gtabs" id="stabs"><button data-v="o">攻撃の傾向</button><button data-v="d">守備の傾向</button><button data-v="r">効く作戦</button></div><div id="ssum"></div>`;
-  $('sback').onclick=()=>go('/scout');
+  $('sback').onclick=()=>go('/scout');$('srep').onclick=sReport;
   $('sname').oninput=()=>{SC.name=$('sname').value;sSave()};
+  $('smemo').oninput=()=>{SC.memo=$('smemo').value;sSave()};
   $('sdel').onclick=()=>{if(confirm('「'+(SC.name||'名前のない相手')+'」の記録を削除しますか？元に戻せません。')){sPut(sLoad().filter(x=>x.id!==SC.id));SC=null;go('/scout')}};
   $('sside').onclick=e=>{const b=e.target.closest('button');if(!b)return;sSide=b.dataset.v;sTagUI()};
   $('stabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;sTab=b.dataset.v;sSum()};
@@ -84,7 +86,7 @@ function sTagUI(){$('sside').querySelectorAll('button').forEach(b=>b.classList.t
     el.querySelectorAll('[data-cv]').forEach(b=>b.onclick=()=>{sD.cov=sD.cov===b.dataset.cv?null:b.dataset.cv;sTagUI()});
     el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{if(!sD.def){snack('守り方を選んでください');return}const r=DRES.find(x=>x[0]===b.dataset.r);
       sAdd({side:'d',def:sD.def,cov:isZone(sD.def)?null:(sD.cov||null),res:r[0],pts:r[2]});sD={def:sD.def};sTagUI()})}}
-function sMini(){let h=courtSVG();if(sD.x!=null)h+=`<circle cx="${BX(sD.x)}" cy="${sD.y}" r="0.42" fill="${C.acc}" stroke="${C.bg}" stroke-width="0.08"/>`;return `<svg viewBox="-0.4 -0.4 15.8 11.8">${h}</svg>`}
+function sMini(){let h=courtSVG();if(sD.x!=null)h+=`<circle cx="${BX(sD.x)}" cy="${r2(+sD.y)}" r="0.42" fill="${C.acc}" stroke="${C.bg}" stroke-width="0.08"/>`;return `<svg viewBox="-0.4 -0.4 15.8 11.8">${h}</svg>`}
 function sAdd(e){e.id=++SC.seq;e.vt=sVid?r2(sVid.currentTime):null;e.vf=sVid?sVidName:'';SC.ev.push(e);sSave();sRecs();sSum();snack('記録しました：'+sDesc(e))}
 function sDesc(e){if(e.side==='o'){const r=ORES.find(x=>x[0]===e.res);return '攻撃｜'+e.type+(e.no?'・#'+e.no:'')+'・'+(r?r[1]:'')}
   const r=DRES.find(x=>x[0]===e.res);return '守備｜'+e.def+(e.cov==='none'?'・スクリーンなし':e.cov?'・'+COV[e.cov]:'')+'・こちら'+(r?r[1]:'')}
@@ -110,7 +112,7 @@ function sSum(){$('stabs').querySelectorAll('button').forEach(b=>b.classList.tog
     const top=rows[0];const best=rows.filter(r=>r.v>=2).sort((a,b)=>b.ppp-a.ppp)[0];const tp=prow[0];
     h+=`<div class="verdict">最も多い攻撃：<b>${esc(top.k)}</b>（${Math.round(top.v/o.length*100)}%）${best?`<br>最も点を取られている形：<b>${esc(best.k)}</b>（${best.ppp.toFixed(2)}点／回）`:''}${tp?`<br>得点源：<b>${esc(tp.k)}</b>（${tp.v}点）`:''}</div>`;
     const pos=o.filter(e=>e.x!=null&&shotOf(e.res));
-    if(pos.length)h+=`<div class="cap">シュートの位置</div><div class="chart"><svg viewBox="-0.4 -0.4 15.8 11.8">${courtSVG()}${pos.map(e=>{const ok=madeOf(e.res);return ok?`<circle cx="${BX(e.x)}" cy="${e.y}" r="0.3" fill="${C.go}" stroke="#fff" stroke-width="0.06"/>`:`<path d="M${BX(e.x-0.22)} ${e.y-0.22}L${BX(e.x+0.22)} ${e.y+0.22}M${BX(e.x+0.22)} ${e.y-0.22}L${BX(e.x-0.22)} ${e.y+0.22}" stroke="${C.warn}" stroke-width="0.08"/>`}).join('')}</svg></div><div class="mixl"><span><i style="background:${C.go}"></i>成功</span><span><i style="background:${C.warn}"></i>失敗</span></div>`;
+    if(pos.length)h+=`<div class="cap">シュートの位置</div><div class="chart"><svg viewBox="-0.4 -0.4 15.8 11.8">${courtSVG()}${pos.map(e=>{const ok=madeOf(e.res);return ok?`<circle cx="${BX(+e.x)}" cy="${r2(+e.y)}" r="0.3" fill="${C.go}" stroke="#fff" stroke-width="0.06"/>`:`<path d="M${BX(e.x-0.22)} ${e.y-0.22}L${BX(e.x+0.22)} ${e.y+0.22}M${BX(e.x+0.22)} ${e.y-0.22}L${BX(e.x-0.22)} ${e.y+0.22}" stroke="${C.warn}" stroke-width="0.08"/>`}).join('')}</svg></div><div class="mixl"><span><i style="background:${C.go}"></i>成功</span><span><i style="background:${C.warn}"></i>失敗</span></div>`;
     el.innerHTML=h;return}
   const d=SC.ev.filter(e=>e.side==='d');
   if(sTab==='d'){if(!d.length){el.innerHTML='<div class="empty">相手の守備を記録すると、ここに傾向が出ます</div>';return}
@@ -146,12 +148,26 @@ async function sRecommend(){if(sBusy)return;sBusy=true;const d=SC.ev.filter(e=>e
   const list=(rows,n)=>`<div class="glist" style="margin-top:10px">${rows.slice(0,n).map((x,i)=>`<button class="grow" data-id="${x.p.id}" data-z="${x.detail==='ゾーン'?1:0}"><span class="num" style="font-size:20px;color:${i?'var(--sub)':'var(--acc)'};width:22px">${i+1}</span><div class="tx"><b>${esc(x.p.name)}</b><small>${esc(x.detail)}</small></div><div class="sc">${x.v.toFixed(2)}</div><svg class="ic chev" style="color:var(--faint);width:16px"><use href="#i-chev"/></svg></button>`).join('')}</div>`;
   let html='';
   if(manRank.length){const low=manRank[manRank.length-1];html+=`<div class="cap">効く作戦の順位</div>${list(manRank,6)}<div class="verdict" style="margin-top:10px">避けたい作戦：<b>${esc(low.p.name)}</b>（${low.v.toFixed(2)}点）</div>`}
-  if(zoneRank.length)html+=`<div class="cap">${Math.round(B.zs*100)}%</div>${list(zoneRank,4)}`;
+  if(zoneRank.length)html+=`<div class="cap">ゾーンの時に効く作戦（ゾーン${Math.round(B.zs*100)}%）</div>${list(zoneRank,4)}`;
   html+=`<p class="mini">数字は期待得点（1回の攻撃あたり）。押すと、この相手の守り方を設定した状態で再生します。シミュレーションの目安で、相手選手の能力の差は入っていません。</p>`;
-  sCache.__last=html;sCache.__lastKey=B.key;$('sres').innerHTML=html;sBind();setTimeout(()=>$('sprog').classList.remove('on'),300);sBusy=false}
+  sCache.__last=html;sCache.__lastKey=B.key;$('sres').innerHTML=html;sBind();setTimeout(()=>{const sp=$('sprog');if(sp)sp.classList.remove('on')},300);sBusy=false}
 function sBind(){$('sres').querySelectorAll('.grow').forEach(b=>b.onclick=()=>{const d=SC.ev.filter(e=>e.side==='d');const B=sBasis(d);
   const main=Object.keys(B.w).sort((a,b)=>B.w[b]-B.w[a])[0];window.__nextOpt={def:b.dataset.z==='1'?'zone':'man',cov:main||'auto'};
   window.__nextFrom='scout';window.__scoutBack='/scout/'+SC.id;go('/p/'+b.dataset.id)})}
 document.addEventListener('keydown',e=>{if(curView!=='scout'||!sVid||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
   if(e.code==='Space'){e.preventDefault();sVid.paused?sVid.play():sVid.pause()}
   if(e.code==='ArrowRight')sVid.currentTime+=5;if(e.code==='ArrowLeft')sVid.currentTime=Math.max(0,sVid.currentTime-5)});
+
+// ---------------- スカウティングレポート（A4・1枚。印刷またはPDFでチームに配る） ----------------
+async function sReport(){if(!SC||sBusy)return;const o=SC.ev.filter(e=>e.side==='o'),d=SC.ev.filter(e=>e.side==='d');
+  if(!o.length&&!d.length){snack('相手の攻撃か守備を記録すると、レポートを作れます');return}
+  const keep=sTab;const grab=t=>{sTab=t;sSum();return $('ssum').innerHTML};
+  const oh=o.length?grab('o'):'',dh=d.length?grab('d'):'';let rh='';
+  if(d.length){sTab='r';sSum();if(!(sCache.__last&&sCache.__lastKey===sBasis(d).key))await sRecommend();rh=(sCache.__last||'').replace('押すと、この相手の守り方を設定した状態で再生します。','')}
+  sTab=keep;sSum();
+  const dt=new Date();const name=SC.name||'名前のない相手';
+  $('printsheet').innerHTML=`<div class="rpt"><div class="rh"><div><small>スカウティングレポート</small><h1>${esc(name)}</h1></div><div class="rm">${dt.getFullYear()}年${dt.getMonth()+1}月${dt.getDate()}日作成<br>攻撃${o.length}回・守備${d.length}回の記録から</div></div>
+    ${SC.memo&&SC.memo.trim()?`<div class="rmemo"><h2>対策メモ</h2><p>${esc(SC.memo.trim()).replace(/\n/g,'<br>')}</p></div>`:''}
+    <div class="rcols"><section><h2>相手の攻撃</h2>${oh||'<p class="mini">記録なし</p>'}</section><section><h2>相手の守備</h2>${dh||'<p class="mini">記録なし</p>'}${rh?`<h2 style="margin-top:4mm">効く作戦</h2>${rh}`:''}</section></div>
+    <div class="rf">うごく作戦ボード 3x3　記録した場面だけをもとにした集計と、シミュレーションによる目安です。</div></div>`;
+  setTimeout(()=>window.print(),80)}

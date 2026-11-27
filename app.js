@@ -5,7 +5,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const BX=x=>r2(x+7.5);
-const C={ink:'#26211C',sub:'#6E665D',acc:'#E8742A',def:'#2F6DB5',off:'#D9473A',warn:'#D2483B',go:'#17985A',hl:'#F5C518',bg:'#FFFFFF'};
+const C={ink:'#26211C',sub:'#6E665D',acc:'#E8742A',def:'#2F6DB5',off:'#D9473A',warn:'#D2483B',go:'#E8742A',hl:'#F5C518',bg:'#FFFFFF'};
 const CATN={};CATS.forEach(c=>CATN[c.id]=c.name);CATN.my='マイ作戦';
 const KIND={run:'移動・カット',drib:'ドリブル',scr:'スクリーン'};
 let snackT=null;function snack(m){const s=$('snack');s.textContent=m;s.classList.add('on');clearTimeout(snackT);snackT=setTimeout(()=>s.classList.remove('on'),2200)}
@@ -13,9 +13,8 @@ let snackT=null;function snack(m){const s=$('snack');s.textContent=m;s.classList
 // ---------------- コート（木の床・塗ったペイントエリア・白いライン） ----------------
 function courtSVG(){
   const ln='rgba(255,255,255,.95)';const yj=r2(HOOP.y+Math.sqrt(6.75**2-6.6**2));
-  return `<defs><pattern id="wood" width="1.2" height="3.6" patternUnits="userSpaceOnUse"><rect width="1.2" height="3.6" fill="#E4BE8E"/><rect x="0.6" width="0.6" height="3.6" fill="#DFB784"/><path d="M0 0V3.6M0.6 1.8V3.6M0.6 0V0.9" stroke="rgba(120,78,40,.13)" stroke-width="0.02"/></pattern>`+
-  `<filter id="hb" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="0.32"/></filter></defs>`+
-  `<rect x="-0.4" y="-0.4" width="15.8" height="11.8" fill="#B57E52"/><rect x="0" y="0" width="15" height="11" fill="url(#wood)"/>`+
+  // 木目の模様とぼかしは index.html の共通SVGに置く（IDの重複で、隠れた画面の定義を参照して描けなくなるのを防ぐ）
+  return `<rect x="-0.4" y="-0.4" width="15.8" height="11.8" fill="#B57E52"/><rect x="0" y="0" width="15" height="11" fill="url(#wood)"/>`+
   `<rect x="${BX(-2.45)}" y="0" width="4.9" height="5.8" fill="#C9895A" opacity="0.92"/>`+
   `<g fill="none" stroke="${ln}" stroke-width="0.07"><rect x="0" y="0" width="15" height="11"/><rect x="${BX(-2.45)}" y="0" width="4.9" height="5.8"/>`+
   `<path d="M${BX(-1.8)} 5.8A1.8 1.8 0 0 0 ${BX(1.8)} 5.8"/><path d="M${BX(-1.8)} 5.8A1.8 1.8 0 0 1 ${BX(1.8)} 5.8" stroke-dasharray="0.3 0.25"/>`+
@@ -72,17 +71,17 @@ function ensureCourt(el){if(!el._court){el.innerHTML=courtSVG()+'<g class="dyn">
 function frameIdx(res,t){const fr=res.frames;let lo=0,hi=fr.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(fr[m].t<=t)lo=m;else hi=m-1}return lo}
 // 場所の価値（3x3：ゴール下とアークの外（2点）が高く、アーク内のミドルは低い）
 function locVal(p){const r=dist(p,HOOP);if(r<1.8)return 1;if(r<4.3)return 0.55;if(!is3(p))return 0.36;return r<8.4?0.95:0.3}
-// 攻めやすさの地図：守備から離れていて、点になりやすい場所ほど濃い緑
+// 攻めやすさの地図：守備から離れていて、点になりやすい場所ほど白く明るい
 function heatSVG(f){const ds=Object.values(f.d);if(!ds.length)return '';let h='';const st=0.7;
   for(let x=-7.15;x<=7.2;x+=st)for(let y=0.35;y<=10.4;y+=st){const p=V(x,y);let m=99;for(const d of ds){const dd=Math.hypot(d[0]-x,d[1]-y);if(dd<m)m=dd}
-    const v=locVal(p)*clamp((m-1.1)/2.4,0,1);if(v>0.35)h+=`<rect x="${BX(x-st/2)}" y="${r2(y-st/2)}" width="${st}" height="${st}" fill="${C.go}" opacity="${r2((v-0.25)*0.5)}"/>`}
+    const v=locVal(p)*clamp((m-1.1)/2.4,0,1);if(v>0.42)h+=`<rect x="${BX(x-st/2)}" y="${r2(y-st/2)}" width="${st}" height="${st}" fill="#FFFFFF" opacity="${r2(Math.min(0.62,(v-0.3)*0.95))}"/>`}
   return `<g filter="url(#hb)">${h}</g>`}
 // 「ここ！」の吹き出し
 function bubble(p,title,subt){const w=Math.max(title.length*0.4,(subt||'').length*0.3)+0.7,hh=subt?1.12:0.7;
   let y=p.y-0.78-hh;let below=false;if(y<0.05){y=p.y+0.78;below=true}
   const x=clamp(p.x-w/2,-7.4,7.4-w);const tipY=below?y:y+hh;const tipDir=below?-0.28:0.28;
   return `<g><path d="M${BX(p.x-0.2)} ${r2(tipY)}L${BX(p.x)} ${r2(tipY+tipDir)}L${BX(p.x+0.2)} ${r2(tipY)}Z" fill="${C.go}"/><rect x="${BX(x)}" y="${r2(y)}" width="${r2(w)}" height="${hh}" rx="0.28" fill="${C.go}"/>`+
-    tx(BX(x+w/2),y+0.5,esc(title),0.38,'font-weight="800" fill="#fff"')+(subt?tx(BX(x+w/2),y+0.92,esc(subt),0.27,'fill="#E8FFF1"'):'')+`</g>`}
+    tx(BX(x+w/2),y+0.5,esc(title),0.38,'font-weight="800" fill="#fff"')+(subt?tx(BX(x+w/2),y+0.92,esc(subt),0.27,'fill="#FFF1E6"'):'')+`</g>`}
 function chance(res,f){
   // これから起きる判断（パス・シュート）を先に知らせる
   for(const l of res.log){if(l.lv!==2||l.t<f.t-0.2||l.t>f.t+0.8)continue;let m;
@@ -114,7 +113,7 @@ function renderBoard(el,res,idx,o){o=o||{};const dyn=ensureCourt(el);const fr=re
   if(f.sh){const s=V(f.sh[0],f.sh[1]);h+=`<path d="M${BX(s.x)} ${s.y}Q${r2((BX(s.x)+7.5)/2)} ${r2(Math.min(s.y,HOOP.y)-1.4)} 7.5 ${HOOP.y}" stroke="${C.acc}" stroke-width="0.06" fill="none" stroke-dasharray="0.12 0.14"/>`}
   // 攻めどころ
   let ch=null;if(!res.noDef&&!ended&&!f.sh&&o.chance!==false)ch=chance(res,f);
-  if(ch&&f.o[ch.to]){const p=P(ch.to);const r=0.72+0.12*Math.sin(f.t*9);h+=`<circle cx="${BX(p.x)}" cy="${r2(p.y)}" r="${r2(r)}" fill="rgba(23,152,90,.18)" stroke="${C.go}" stroke-width="0.09"/>`;
+  if(ch&&f.o[ch.to]){const p=P(ch.to);const r=0.72+0.12*Math.sin(f.t*9);h+=`<circle cx="${BX(p.x)}" cy="${r2(p.y)}" r="${r2(r)}" fill="rgba(232,116,42,.16)" stroke="${C.go}" stroke-width="0.09"/>`;
     const fromK=ch.from||f.h;if(fromK&&fromK!==ch.to&&f.o[fromK]&&!f.fl){const a=P(fromK);const d=unit(sub(p,a));const a2=add(a,mul(d,0.6)),b2=add(p,mul(d,-0.85));if(dist(a,p)>1.8)h+=`<path d="${pd([a2,b2])}" stroke="${C.go}" stroke-width="0.09" stroke-dasharray="0.3 0.18"/>`+head(add(b2,mul(d,-0.3)),b2,C.go,0.38)}}
   // 選手
   for(const id in f.d){const d=f.d[id];h+=defTok(V(d[0],d[1]),NUM(id),d[2],d[3])}
@@ -185,6 +184,7 @@ function route(){const h=decodeURIComponent(location.hash.slice(1)||'/');let m;
   if(h.startsWith('/scout'))return scoutRoute(h);
   if(h==='/edit')return showView('edit');
   if(h==='/my')return showView('my');
+  if((m=h.match(/^\/import\/(.+)$/)))return importPlay(m[1]);
   const legacy=PLAYS.find(p=>p.id===h.replace(/^\//,''));if(legacy)return go('/p/'+legacy.id);
   showView('lib')}
 window.addEventListener('hashchange',route);
@@ -282,8 +282,8 @@ async function runAnalysis(){if(anBusy)return;anBusy=true;const play=PB.play;con
   h+=`<div class="cap">シュートを打った選手</div><div class="bars">${byP.map(([k,n])=>`<div class="bar1"><span>${NUM(k)}</span><div class="tr"><i style="width:${n/tot*100}%"></i></div><span class="v">${Math.round(n/tot*100)}%</span></div>`).join('')}</div>`;
   const ks=Object.entries(s.kinds).sort((a,b)=>b[1]-a[1]).slice(0,6);
   h+=`<div class="cap">シュートの種類</div><div class="bars">${ks.map(([k,n])=>`<div class="bar1"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(k)}</span><div class="tr"><i style="width:${n/tot*100}%" class="acc"></i></div><span class="v">${n}回</span></div>`).join('')}</div>`;
-  h+=`<div class="cap">シュートの位置</div><div class="chart"><svg viewBox="-0.4 -0.4 15.8 11.8">${courtSVG()}${s.shots.map(x=>{const c=x.open>=2.2?C.go:x.open>=1.3?C.acc:C.warn;return `<circle cx="${BX(x.pos.x)}" cy="${r2(x.pos.y)}" r="0.26" fill="${c}" opacity="0.85"/>`}).join('')}</svg></div>
-  <div class="mixl"><span><i style="background:${C.go}"></i>ノーマーク</span><span><i style="background:${C.acc}"></i>少し余裕あり</span><span><i style="background:${C.warn}"></i>守備が目の前</span></div>
+  h+=`<div class="cap">シュートの位置</div><div class="chart"><svg viewBox="-0.4 -0.4 15.8 11.8">${courtSVG()}${s.shots.map(x=>{const c=x.open>=2.2?C.go:x.open>=1.3?C.hl:C.warn;return `<circle cx="${BX(x.pos.x)}" cy="${r2(x.pos.y)}" r="0.26" fill="${c}" opacity="0.85"/>`}).join('')}</svg></div>
+  <div class="mixl"><span><i style="background:${C.go}"></i>ノーマーク</span><span><i style="background:${C.hl}"></i>少し余裕あり</span><span><i style="background:${C.warn}"></i>守備が目の前</span></div>
   <p class="mini">期待得点＝シュートの成功率×点数の平均。ターンオーバー、ファウル、リバウンドは含みません。成功率は守備との距離とシュートの種類から見積もっています。</p>`;
   $('anres').innerHTML=h;setTimeout(()=>prog.classList.remove('on'),400);anBusy=false}
 
@@ -359,7 +359,7 @@ function edStopPreview(){if(!E.prev)return;cancelAnimationFrame(E.prev.raf);E.pr
 function edRender(){if(E.prev)return;const svg=$('ed');svg._court=false;const p=E.p;const PP=phasePositions(p);const st=PP[E.cur];let h=courtSVG();
   for(let j=0;j<E.cur;j++)h+=`<g opacity="0.2">${phaseSVG(PP[j],p.phases[j],null,C.ink,0.08)}</g>`;
   h+=phaseSVG(st,p.phases[E.cur],null,C.ink,0.09);
-  const mv=p.phases[E.cur].mv||{};for(const k in mv){const q=mv[k].p;if(q&&q.length){const e=q[q.length-1];h+=`<circle cx="${BX(e[0])}" cy="${e[1]}" r="0.36" fill="none" stroke="rgba(38,33,28,.55)" stroke-width="0.05" stroke-dasharray="0.12 0.1"/>`}}
+  const mv=p.phases[E.cur].mv||{};for(const k in mv){const q=mv[k].p;if(q&&q.length){const e=q[q.length-1];h+=`<circle cx="${BX(e[0])}" cy="${r2(e[1])}" r="0.36" fill="none" stroke="rgba(38,33,28,.55)" stroke-width="0.05" stroke-dasharray="0.12 0.1"/>`}}
   if(E.stroke&&E.stroke.pts.length>1)h+=`<path d="${pd(E.stroke.pts)}" stroke="${C.acc}" stroke-width="0.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   for(const k in st.pos)h+=offTok(st.pos[k],NUM(k));
   const hp=st.pos[st.hold];if(hp)h+=ballTok(hp.x+0.32,hp.y-0.32);
@@ -391,12 +391,13 @@ function rdp(pts,eps){if(pts.length<3)return pts;const a=pts[0],b=pts[pts.length
 // =====================================================================
 //  マイ作戦
 // =====================================================================
-function renderMy(){const list=myLoad();$('mycount').textContent=list.length+'件';
+function renderMy(){const list=myLoad();$('mycount').textContent=list.length+'件';renderData();
   if(!list.length){$('mylist').innerHTML=`<div class="empty" style="grid-column:1/-1">保存した作戦はありません。<br><button class="btn" onclick="go('/edit')"><svg class="ic"><use href="#i-pen"/></svg>作戦を作る</button></div>`;return}
-  $('mylist').innerHTML=list.map(p=>{const pl=Object.assign(edToPlayFrom(p));if(!pl.sub){const d=new Date(p.updated||Date.now());pl.sub='コマ'+pl.phases.length+'・'+(d.getMonth()+1)+'月'+d.getDate()+'日に保存'}return `<div class="myrow">${rowHTML(pl)}<button class="ibtn" data-ed="${esc(p.id)}" aria-label="編集"><svg class="ic"><use href="#i-pen"/></svg></button><button class="ibtn" data-rm="${esc(p.id)}" aria-label="削除"><svg class="ic"><use href="#i-trash"/></svg></button></div>`}).join('')}
+  $('mylist').innerHTML=list.map(p=>{const pl=Object.assign(edToPlayFrom(p));if(!pl.sub){const d=new Date(p.updated||Date.now());pl.sub='コマ'+pl.phases.length+'・'+(d.getMonth()+1)+'月'+d.getDate()+'日に保存'}return `<div class="myrow">${rowHTML(pl)}<button class="ibtn" data-sh="${esc(p.id)}" aria-label="共有" title="共有リンク"><svg class="ic"><use href="#i-pass"/></svg></button><button class="ibtn" data-ed="${esc(p.id)}" aria-label="編集"><svg class="ic"><use href="#i-pen"/></svg></button><button class="ibtn" data-rm="${esc(p.id)}" aria-label="削除"><svg class="ic"><use href="#i-trash"/></svg></button></div>`}).join('')}
 function edToPlayFrom(p){const keep=E.p;E.p=p;const r=edToPlay();E.p=keep;return r}
 const _myLoad=myLoad;
-$('mylist').onclick=e=>{const ed=e.target.closest('[data-ed]'),rm=e.target.closest('[data-rm]'),row=e.target.closest('.row');
+$('mylist').onclick=e=>{const sh=e.target.closest('[data-sh]');if(sh){const p=myLoad().find(x=>x.id===sh.dataset.sh);if(p)sharePlay(p);return}
+  const ed=e.target.closest('[data-ed]'),rm=e.target.closest('[data-rm]'),row=e.target.closest('.row');
   if(ed){const p=myLoad().find(x=>x.id===ed.dataset.ed);if(p){E.p=JSON.parse(JSON.stringify(p));E.cur=0;E.hist=[];edDraft();go('/edit')}return}
   if(rm){const p=myLoad().find(x=>x.id===rm.dataset.rm);if(p&&confirm('「'+p.name+'」を削除しますか？元に戻せません。')){mySave(myLoad().filter(x=>x.id!==p.id));renderMy();snack('削除しました')}return}
   if(row)go('/p/'+encodeURIComponent(row.dataset.id))};

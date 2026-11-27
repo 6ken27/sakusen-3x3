@@ -15,7 +15,8 @@ const gLoad=()=>{try{return JSON.parse(localStorage.getItem(GSTORE))||[]}catch(e
 const gPut=l=>{try{localStorage.setItem(GSTORE,JSON.stringify(l))}catch(e){snack('保存できませんでした')}};
 let G=null,gSel=null,gTab='log',gMode='list',gTick=null,gStep=null,gSub=null,gPen='';
 const SC_MS=12000;
-const AK={'1':'1P成功','2':'2P成功','F':'FT成功','1x':'1P失敗','2x':'2P失敗','Fx':'FT失敗',P:'ファウル',PO:'オフェンスファウル',T:'テクニカルファウル',U:'アンスポーツマンライクファウル',D:'ディスクォリファイングファウル',TO:'タイムアウト',TV:'TVタイムアウト',SUB:'交代'};
+const STK={OR:'or',DR:'dr',AS:'as',TOV:'tov'};
+const AK={OR:'オフェンスリバウンド',DR:'ディフェンスリバウンド',AS:'アシスト',TOV:'ターンオーバー','1':'1P成功','2':'2P成功','F':'FT成功','1x':'1P失敗','2x':'2P失敗','Fx':'FT失敗',P:'ファウル',PO:'オフェンスファウル',T:'テクニカルファウル',U:'アンスポーツマンライクファウル',D:'ディスクォリファイングファウル',TO:'タイムアウト',TV:'TVタイムアウト',SUB:'交代'};
 const SIT={none:'シュート以外',in:'アーク内のシュート（失敗）',out:'アーク外のシュート（失敗）',and:'シュート成功'};
 const TFV={P:1,PO:1,T:1,U:2,D:2};
 function gToday(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -25,7 +26,7 @@ function gNew(){return {id:'g'+Date.now().toString(36),comp:'',cat:'',no:'',date
   gmin:10,lim:21,tvto:false,first:null,forf:null,
   teams:[{name:'',players:gBlank()},{name:'',players:gBlank()}],
   rem:600000,runAt:0,scB:SC_MS,scAt:0,scOff:false,ot:false,over:false,brk:null,ev:[],seq:0,oc:null,locked:false,endTime:''}}
-function gFix(g){g.refs=g.refs||{r1:'',r2:'',sup:''};g.tos=g.tos||{sc:'',tm:'',sco:''};if(g.scB==null)g.scB=SC_MS;if(!g.lim)g.lim=21;if(!g.gmin)g.gmin=10;return g}
+function gFix(g){if(g.loc==null)g.loc=true;g.refs=g.refs||{r1:'',r2:'',sup:''};g.tos=g.tos||{sc:'',tm:'',sco:''};if(g.scB==null)g.scB=SC_MS;if(!g.lim)g.lim=21;if(!g.gmin)g.gmin=10;return g}
 function gSave(){if(!G)return;G.updated=Date.now();const l=gLoad();const i=l.findIndex(x=>x.id===G.id);if(i>=0)l[i]=G;else l.unshift(G);gPut(l)}
 const tn=ti=>(G.teams[ti].name||(ti?'Bチーム':'Aチーム'));
 const running=()=>!!G.runAt;
@@ -39,7 +40,7 @@ function scReset(){G.scB=SC_MS;G.scAt=Date.now();G.scOff=!G.ot&&clockNow()<SC_MS
 // ---------------- 集計 ----------------
 function gState(g){
   const st={pts:[0,0],ot:[0,0],reg:null,tf:[0,0],to:[0,0],tv:0,pl:[],run:[[],[]],tfl:[[],[]],after:{},pen:{}};
-  g.teams.forEach((t,ti)=>{st.pl[ti]=t.players.map(()=>({pts:0,fg1:[0,0],fg2:[0,0],ft:[0,0],f:0,u:0,d:0}))});
+  g.teams.forEach((t,ti)=>{st.pl[ti]=t.players.map(()=>({pts:0,fg1:[0,0],fg2:[0,0],ft:[0,0],f:0,u:0,d:0,or:0,dr:0,as:0,tov:0}))});
   let regDone=false;
   for(const e of g.ev){const ti=e.team;const P=e.p>=0&&st.pl[ti]?st.pl[ti][e.p]:null;
     if(e.ot&&!regDone){regDone=true;st.reg=st.pts.slice()}
@@ -50,6 +51,7 @@ function gState(g){
     else if(TFV[e.k]){const n=TFV[e.k];if(P){P.f++;if(e.k==='U')P.u++;if(e.k==='D')P.d++}
       if(n===2){st.tfl[ti].push('skip');st.tfl[ti].push('c')}else st.tfl[ti].push('x');
       st.tf[ti]+=n;st.pen[e.id]=penText(e,st.tf[ti],P)}
+    else if(STK[e.k]){if(P)P[STK[e.k]]++}
     else if(e.k==='TO')st.to[ti]++;
     else if(e.k==='TV')st.tv++;
     st.after[e.id]=st.pts.slice()}
@@ -82,29 +84,30 @@ function checkEnd(st){if(G.forf!=null||G.dflt!=null)return;
 
 // ---------------- 画面の切り替え ----------------
 function gameRoute(h){showView('game');let m;
+  if(h==='/game/stats'){gMode='stats';return gStats()}
   if(h==='/game/new'){G=gNew();gSave();return go('/game/'+G.id+'/setup')}
   if((m=h.match(/^\/game\/([^/]+)(\/setup)?$/))){const g=gLoad().find(x=>x.id===m[1]);if(!g)return go('/game');G=gFix(g);gMode=m[2]?'setup':'rec';gSel=null;gStep=null;gSub=null;gPen=''}
   else gMode='list';
   gRender()}
-function gRender(){if(gMode==='list')return gList();if(gMode==='setup')return gSetup();gRec()}
+function gRender(){if(gMode==='stats')return gStats();if(gMode==='list')return gList();if(gMode==='setup')return gSetup();gRec()}
 const backBtn=id=>`<button id="${id}" aria-label="戻る" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);display:grid;place-items:center;color:var(--sub);flex:none"><svg class="ic"><use href="#i-back"/></svg></button>`;
 function scoreTxt(g,st){if(g.forf!=null)return g.forf===0?'0 - w':'w - 0';return st.pts[0]+' - '+st.pts[1]}
 
 // ---------------- 一覧 ----------------
 function gList(){const l=gLoad().map(gFix);
-  $('game').innerHTML=`<div class="gtop"><h1>試合</h1><button class="btn sm fill" id="gnew"><svg class="ic"><use href="#i-plus"/></svg>新しい試合</button></div>`+
+  $('game').innerHTML=`<div class="gtop"><h1>試合</h1><div style="display:flex;gap:6px"><button class="btn sm" id="gstats"><svg class="ic"><use href="#i-chart"/></svg>通算成績</button><button class="btn sm fill" id="gnew"><svg class="ic"><use href="#i-plus"/></svg>新しい試合</button></div></div>`+
   (l.length?`<div class="glist">${l.map(g=>{const st=gState(g);const a=g.teams[0].name||'Aチーム',b=g.teams[1].name||'Bチーム';
     return `<button class="grow" data-id="${esc(g.id)}"><div class="tx"><b>${esc(a)} 対 ${esc(b)}${g.locked?' <span style="font-size:11px;color:var(--go);font-weight:700">確定</span>':''}</b><small>${esc([g.date,g.comp,g.no?'第'+g.no+'試合':'',g.court?'コート'+g.court:''].filter(Boolean).join('・'))}</small></div><div class="sc">${scoreTxt(g,st)}</div><svg class="ic chev" style="color:var(--faint);width:16px"><use href="#i-chev"/></svg></button>`}).join('')}</div>`
   :`<div class="empty">記録した試合はありません。<br><button class="btn" id="gnew2"><svg class="ic"><use href="#i-plus"/></svg>新しい試合を記録する</button></div>`)+
   `<p class="note">FIBA 3x3競技規則（2026年版）にもとづくスコアシートです。得点（1点・2点・フリースロー）、ファウル、タイムアウト、交代を記録し、チームファウルの罰則、12秒のショットクロック、21点・延長の終了を自動で判定します。確定後はFIBA 3x3の公式スコアシートの記入方法に合わせたA4の記録用紙を印刷・PDF化できます。FIBA・JBAの公式・公認アプリではありません。記録はこの端末にだけ保存されます。</p>`;
-  const nw=()=>go('/game/new');if($('gnew'))$('gnew').onclick=nw;if($('gnew2'))$('gnew2').onclick=nw;
+  $('gstats').onclick=()=>go('/game/stats');const nw=()=>go('/game/new');if($('gnew'))$('gnew').onclick=nw;if($('gnew2'))$('gnew2').onclick=nw;
   $('game').querySelectorAll('.grow').forEach(b=>b.onclick=()=>go('/game/'+b.dataset.id))}
 
 // ---------------- 設定 ----------------
-function gSetup(){const g=G;const lk=g.locked?' disabled':'';const started=g.ev.length>0;
+function gSetup(){const g=G;const lk=g.locked?' disabled':'';const started=g.ev.length>0;const past=pastTeams(g.id);
   const f=(k,lbl,val,cls,typ)=>`<label class="${cls||''}"><small>${lbl}</small><input class="inp" data-f="${k}" type="${typ||'text'}" value="${esc(val)}"${lk}></label>`;
   const team=ti=>{const t=g.teams[ti];return `<div class="card"><h3>${ti?'チームB':'チームA'}</h3>
-    <label><small style="display:block;font-size:11px;color:var(--sub);margin:0 0 4px 2px">チーム名</small><input class="inp" data-tn="${ti}" value="${esc(t.name)}" maxlength="30"${lk}></label>
+    <label><small style="display:block;font-size:11px;color:var(--sub);margin:0 0 4px 2px">チーム名</small><input class="inp" data-tn="${ti}" value="${esc(t.name)}" maxlength="30"${lk}></label>${!lk&&!started&&past.length?`<select class="inp" data-recall="${ti}" style="margin-top:8px"><option value="">前の試合からチームを呼び出す</option>${past.map((x,i)=>`<option value="${i}">${esc(x.name)}（${x.players.filter(p=>p.no!==''||p.name).length}人）</option>`).join('')}</select>`:''}
     <table class="ptable"><tr><th>背番号</th><th>氏名</th><th style="text-align:center">先発</th></tr>
     ${t.players.map((p,i)=>`<tr><td class="no"><input class="inp" inputmode="numeric" maxlength="2" data-pt="${ti}" data-pi="${i}" data-pk="no" value="${esc(p.no)}"${lk}></td><td><input class="inp" maxlength="30" data-pt="${ti}" data-pi="${i}" data-pk="name" value="${esc(p.name)}"${lk}></td><td class="st"><span class="ck${p.start?' on':''}" data-st="${ti}" data-si="${i}"></span></td></tr>`).join('')}</table>
     <p class="mini">登録は4人まで（コート3人＋交代1人）。先発は3人を選びます。</p></div>`};
@@ -120,6 +123,7 @@ function gSetup(){const g=G;const lk=g.locked?' disabled':'';const started=g.ev.
     <label><small>試合時間（分）</small><input class="inp" id="ggmin" type="number" min="1" max="30" value="${g.gmin}"${lk||(started?' disabled':'')}></label>
     <label><small>終了する得点</small><input class="inp" id="glim" type="number" min="5" max="50" value="${g.lim}"${lk||(started?' disabled':'')}></label>
     <label class="w2" style="display:flex;align-items:center;gap:8px;padding-top:18px"><span class="ck${g.tvto?' on':''}" id="gtv"></span><span style="font-size:13px">TVタイムアウトあり（FIBA 3x3公式大会、または主催者が採用した場合。残り6:59と3:59の後の最初のデッドボール）</span></label>
+    <label class="w2" style="display:flex;align-items:center;gap:8px"><span class="ck${g.loc?' on':''}" id="gloc"></span><span style="font-size:13px">シュートの位置も記録する（記録の後にコートをタップ。シュートチャートと通算成績に使います）</span></label>
    </div>
    <p class="mini">規則は10分・21点です。ゲームクロックがない場合、主催者は時間と点数を変えられます（FIBAの推奨：10分／10点、15分／15点、21分／21点）。コインフリップに勝ったチームは、試合開始か延長の最初のポゼッションを選びます。</p>
    <div class="form" style="margin-top:6px"><label class="w2"><small>没収・途中終了（相手の勝ち）</small><select class="inp" id="gforf"${lk}><option value="">なし</option><option value="f0"${g.forf===0?' selected':''}>チームAの没収（スコアは0-w）</option><option value="f1"${g.forf===1?' selected':''}>チームBの没収（スコアはw-0）</option><option value="d0"${g.dflt===0?' selected':''}>チームAの途中終了（その時点のスコア）</option><option value="d1"${g.dflt===1?' selected':''}>チームBの途中終了（その時点のスコア）</option></select></label></div><p class="mini">途中終了の場合、勝者はその時点のスコアか、没収扱い（w-0）を選べます。</p><div></div></div>
@@ -131,6 +135,9 @@ function gSetup(){const g=G;const lk=g.locked?' disabled':'';const started=g.ev.
   root.querySelectorAll('[data-pt]').forEach(el=>el.oninput=()=>{const p=g.teams[+el.dataset.pt].players[+el.dataset.pi];p[el.dataset.pk]=el.dataset.pk==='no'?el.value.replace(/\D/g,'').slice(0,2):el.value;if(el.dataset.pk==='no')el.value=p.no;if(!started)g.oc=null;gSave()});
   root.querySelectorAll('[data-st]').forEach(el=>el.onclick=()=>{if(g.locked||started){if(started)snack('記録を始めた後は、交代で入れ替えてください');return}const t=g.teams[+el.dataset.st];const p=t.players[+el.dataset.si];
     if(!p.start&&t.players.filter(x=>x.start).length>=3){snack('先発は3人までです');return}p.start=!p.start;g.oc=null;gSave();gSetup()});
+  root.querySelectorAll('[data-recall]').forEach(el=>el.onchange=()=>{const x=past[+el.value];if(!x)return;const t=g.teams[+el.dataset.recall];
+    t.name=x.name;t.players=gBlank().map((b,i)=>{const p=x.players[i];return p?{no:p.no,name:p.name,start:b.start&&(p.no!==''||!!p.name)}:b});g.oc=null;gSave();gSetup();snack(x.name+'を呼び出しました')});
+  if($('gloc'))$('gloc').onclick=()=>{if(g.locked)return;g.loc=!g.loc;gSave();gSetup()};
   if($('gtv'))$('gtv').onclick=()=>{if(g.locked)return;g.tvto=!g.tvto;gSave();gSetup()};
   $('gfirst').onchange=e=>{g.first=e.target.value===''?null:+e.target.value;gSave()};
   $('gforf').onchange=e=>{const v=e.target.value;g.forf=v[0]==='f'?+v[1]:null;g.dflt=v[0]==='d'?+v[1]:null;if(g.dflt!=null){clockStop();g.over=true;if(!g.endTime)g.endTime=hhmm()}gSave()};
@@ -153,6 +160,9 @@ function gRec(){ensureCourtSet();const st=gState(G);const L=G.locked||G.forf!=nu
   const can=`<button id="gcan" style="color:var(--sub);font-size:12.5px">やめる</button>`;
   let bar='';
   if(L)bar=`<div class="who"><span><b>${G.forf!=null?'没収':G.dflt!=null?esc(tn(G.dflt))+'の途中終了':'試合終了'}</b>　${G.locked?'記録は確定しています'+(G.endTime?'（終了 '+esc(G.endTime)+'）':''):'設定で没収・途中終了を外すと記録に戻れます'}</span>${G.locked?`<button id="gunlock" style="color:var(--sub);font-size:12.5px">確定を取り消す</button>`:''}</div>`;
+  else if(gStep&&gStep.k==='L'){const e=G.ev.find(x=>x.id===gStep.id);const pl=e?G.teams[e.team].players[e.p]:null;
+    bar=`<div class="who"><span><b>${pl?esc(tn(e.team))+'　#'+esc(pl.no):''}</b>　${e?esc(AK[e.k]):''}の位置をタップ</span><button id="gnoloc" style="color:var(--sub);font-size:12.5px">位置なし</button></div>
+     <div class="locwrap"><svg id="gloccourt" viewBox="-0.4 -0.4 15.8 11.8">${courtSVG()}</svg></div>`}
   else if(gStep&&gStep.k==='P'){const pl=G.teams[gStep.t].players[gStep.p];
     bar=`<div class="who"><span><b>${esc(tn(gStep.t))}　#${esc(pl.no)}</b>　ファウルの場面は？</span>${can}</div>
      <div class="g g4">${Object.keys(SIT).map(s=>`<button class="a f" data-sit="${s}" style="font-family:var(--sans);font-size:12px">${SIT[s].replace('（失敗）','')}${s==='in'||s==='out'?'<small>外れた</small>':''}</button>`).join('')}</div>`}
@@ -163,7 +173,8 @@ function gRec(){ensureCourtSet();const st=gState(G);const L=G.locked||G.forf!=nu
   else{const pl=G.teams[gSel.t].players[gSel.p];const P=st.pl[gSel.t][gSel.p];
     bar=`<div class="who"><span><b>${esc(tn(gSel.t))}　#${esc(pl.no)} ${esc(pl.name)}</b>　${P.pts}点</span>${can}</div>
     <div class="g"><button class="a ok" data-k="1">1P<small>成功</small></button><button class="a ok" data-k="2">2P<small>成功</small></button><button class="a ok" data-k="F">FT<small>成功</small></button><button class="a ng" data-k="1x">1P<small>失敗</small></button><button class="a ng" data-k="2x">2P<small>失敗</small></button><button class="a ng" data-k="Fx">FT<small>失敗</small></button></div>
-    <div class="g" style="grid-template-columns:repeat(5,1fr);margin-top:6px"><button class="a f" data-k="P">F<small>ファウル</small></button><button class="a f" data-k="PO">OF<small>オフェンス</small></button><button class="a f" data-k="T">T<small>テクニカル</small></button><button class="a f" data-k="U">U<small>アンスポーツ</small></button><button class="a f" data-k="D">D<small>ディスクォ</small></button></div>`}
+    <div class="g" style="grid-template-columns:repeat(5,1fr);margin-top:6px"><button class="a f" data-k="P">F<small>ファウル</small></button><button class="a f" data-k="PO">OF<small>オフェンス</small></button><button class="a f" data-k="T">T<small>テクニカル</small></button><button class="a f" data-k="U">U<small>アンスポーツ</small></button><button class="a f" data-k="D">D<small>ディスクォ</small></button></div>
+    <div class="g" style="grid-template-columns:repeat(4,1fr);margin-top:6px"><button class="a f" data-k="OR">OR<small>攻撃リバウンド</small></button><button class="a f" data-k="DR">DR<small>守備リバウンド</small></button><button class="a f" data-k="AS">AS<small>アシスト</small></button><button class="a f" data-k="TOV">TOV<small>ターンオーバー</small></button></div>`}
   // TVタイムアウトの案内
   const tvDue=G.tvto&&!G.ot&&!L&&!G.over&&((st.tv<1&&c<=419000)||(st.tv<2&&c<=239000))&&!running();
   const brk=G.brk&&G.brk.end>Date.now();
@@ -202,7 +213,13 @@ function gRec(){ensureCourtSet();const st=gState(G);const L=G.locked||G.forf!=nu
     if(k==='TO'){if(st.to[s.t]>=1){snack('タイムアウトは各チーム1回までです');return}if(running()){snack('タイムアウトはデッドボールの時だけです。時計を止めてください');return}
       gAdd('TO',s.t,-1);G.brk={label:'タイムアウト',end:Date.now()+30000};gSel=null;gPen='';return gRec()}
     if(k==='P'){gStep={k:'P',t:s.t,p:s.p};return gRec()}
-    gAdd(k,s.t,s.p);gSel=null;gRec()});
+    const n0=G.ev.length;gAdd(k,s.t,s.p);gSel=null;
+    if(G.loc&&/^[12]x?$/.test(k)&&G.ev.length>n0)gStep={k:'L',id:G.ev[G.ev.length-1].id};gRec()});
+  if($('gnoloc'))$('gnoloc').onclick=()=>{gStep=null;gRec()};
+  if($('gloccourt'))$('gloccourt').onclick=ev=>{const sv=$('gloccourt');const pt=sv.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;const q=pt.matrixTransform(sv.getScreenCTM().inverse());
+    const e=G.ev.find(x=>x.id===gStep.id);if(e){e.x=r2(clamp(q.x-7.5,-7.5,7.5));e.y=r2(clamp(q.y,0,11));const two=is3(V(e.x,e.y));
+      if(/^2/.test(e.k)&&!two)snack('アークの内側です。1Pなら「1つ戻す」で直してください');else if(/^1/.test(e.k)&&two)snack('アークの外側です。2Pなら「1つ戻す」で直してください');gSave()}
+    gStep=null;gRec()};
   root.querySelectorAll('[data-sit]').forEach(b=>b.onclick=()=>{const s=gStep;gStep=null;gSel=null;gAdd('P',s.t,s.p,{sit:b.dataset.sit});gRec()});
   if($('gcan'))$('gcan').onclick=()=>{gSel=null;gStep=null;gRec()};
   if($('gundo'))$('gundo').onclick=()=>{const e=G.ev[G.ev.length-1];if(!e){snack('取り消す記録はありません');return}gDel(e.id)};
@@ -236,7 +253,7 @@ function gAdd(k,team,p,x){x=x||{};if(G.over&&k!=='SUB'&&!/x$/.test(k)&&k!=='F'&&
   const st=gState(G);gPen=st.pen[e.id]||'';
   if(k==='U'||k==='D'){const P=st.pl[team][p];if(outOf(P)&&G.oc[team].includes(p))snack('#'+G.teams[team].players[p].no+'は失格・退場です。交代してください')}
   checkEnd(st);gSave()}
-function gDel(id){const i=G.ev.findIndex(e=>e.id===id);if(i<0)return;const e=G.ev[i];
+function gDel(id){if(gStep&&gStep.id===id)gStep=null;const i=G.ev.findIndex(e=>e.id===id);if(i<0)return;const e=G.ev[i];
   if(e.k==='SUB'){const c=G.oc[e.team];const later=G.ev.slice(i+1).some(x=>x.k==='SUB'&&x.team===e.team);if(later){snack('後の交代から順に取り消してください');return}G.oc[e.team]=c.map(j=>j===e.p?e.out:j)}
   G.ev.splice(i,1);G.over=false;gPen='';const st=gState(G);checkEnd(st);if(!G.over)G.endTime='';gSave();gRec()}
 function gPane(st){const el=$('gpane');document.querySelectorAll('#gtabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===gTab));
@@ -244,10 +261,10 @@ function gPane(st){const el=$('gpane');document.querySelectorAll('#gtabs button'
     el.innerHTML=`<ul class="glog">${G.ev.slice().reverse().map(e=>{const a=st.after[e.id]||[0,0];const pen=st.pen[e.id];
       return `<li><span class="t">${e.ot?'延長':fmtClock(e.clk||0)}</span><span class="x">${gDesc(e)}${pen?`<br><small style="color:var(--sub)">${esc(pen)}</small>`:''}</span><span class="s">${a[0]}-${a[1]}</span>${G.locked?'':`<button data-del="${e.id}" aria-label="削除"><svg class="ic"><use href="#i-trash"/></svg></button>`}</li>`}).join('')}</ul>`;
     el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('この記録を削除します'))gDel(+b.dataset.del)});return}
-  if(gTab==='box'){const pc=a=>a[1]?a[0]+'/'+a[1]:'-';
-    el.innerHTML=[0,1].map(ti=>{const rs=roster(ti);return `<div class="th3"><b>${esc(tn(ti))}</b><small>${st.pts[ti]}点</small></div><div class="scrollx"><table class="stt"><tr><th>#</th><th>氏名</th><th>得点</th><th>1P</th><th>2P</th><th>FT</th><th>ファウル</th><th>U</th></tr>
-      ${rs.map(x=>{const P=st.pl[ti][x.i];return `<tr><td>${esc(x.p.no)}</td><td>${esc(x.p.name)}${outOf(P)?' <span class="bonus">退場</span>':''}</td><td>${P.pts}</td><td>${pc(P.fg1)}</td><td>${pc(P.fg2)}</td><td>${pc(P.ft)}</td><td>${P.f}</td><td>${P.u}${P.d?'・D':''}</td></tr>`}).join('')}
-      <tr class="tot"><td></td><td>チーム</td><td>${st.pts[ti]}</td><td colspan="3"></td><td>${st.tf[ti]}</td><td></td></tr></table></div>`}).join('')+`<p class="mini">1P＝アーク内のシュート、2P＝アーク外のシュート。チームのファウル欄はチームファウルの数（U・Dは2個）。</p>`;return}
+  if(gTab==='box'){const pc=a=>a[1]?a[0]+'/'+a[1]:'-';const LS=lineupStats(G);
+    el.innerHTML=`<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="btn sm" id="gcsv"><svg class="ic"><use href="#i-save"/></svg>CSVで書き出す</button></div>`+[0,1].map(ti=>{const rs=roster(ti);return `<div class="th3"><b>${esc(tn(ti))}</b><small>${st.pts[ti]}点</small></div><div class="scrollx"><table class="stt"><tr><th>#</th><th>氏名</th><th>得点</th><th>1P</th><th>2P</th><th>FT</th><th>RB</th><th>AS</th><th>TOV</th><th>ファウル</th><th>U</th><th>＋／−</th><th>出場</th></tr>
+      ${rs.map(x=>{const P=st.pl[ti][x.i];return `<tr><td>${esc(x.p.no)}</td><td>${esc(x.p.name)}${outOf(P)?' <span class="bonus">退場</span>':''}</td><td>${P.pts}</td><td>${pc(P.fg1)}</td><td>${pc(P.fg2)}</td><td>${pc(P.ft)}</td><td>${P.or+P.dr}<small style="color:var(--faint)">${P.or?'（OR'+P.or+'）':''}</small></td><td>${P.as}</td><td>${P.tov}</td><td>${P.f}</td><td>${P.u}${P.d?'・D':''}</td><td>${fmtPM(LS[ti][x.i].pm)}</td><td>${fmtMin(LS[ti][x.i].ms)}</td></tr>`}).join('')}
+      <tr class="tot"><td></td><td>チーム</td><td>${st.pts[ti]}</td><td colspan="6"></td><td>${st.tf[ti]}</td><td colspan="3"></td></tr></table></div>`}).join('')+`<p class="mini">1P＝アーク内のシュート、2P＝アーク外のシュート。チームのファウル欄はチームファウルの数（U・Dは2個）。RB＝リバウンド、AS＝アシスト、TOV＝ターンオーバー。＋／−はコートにいた間の得失点、出場は規定時間内の出場時間（延長は含みません）。CSVはExcelやGoogleスプレッドシートで開けます。</p>`+[0,1].map(ti=>{const c=shotChart(G.ev.filter(e=>e.team===ti));return c?`<div class="cap">${esc(tn(ti))}のシュートチャート</div>${c}`:''}).join('');$('gcsv').onclick=()=>gameCSV(G);return}
   el.innerHTML=`<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><button class="btn sm fill" id="gprint"><svg class="ic"><use href="#i-print"/></svg>印刷・PDF</button></div><div class="sheetwrap">${sheetHTML(G,st)}</div>${G.locked?'':'<p class="mini">確定前の記録用紙です。試合が終わったら「記録を確定する」を押すと、使わなかった枠に線が入ります。</p>'}`;
   $('gprint').onclick=()=>{$('printsheet').innerHTML=sheetHTML(G,gState(G));setTimeout(()=>window.print(),50)}}
 
@@ -281,7 +298,7 @@ function sheetHTML(g,st){const fin=g.locked;const fz=g.forf!=null;
   return `<div class="sheet"><h2>3x3 スコアシート</h2>
    <table class="hd"><tr><th style="width:18mm">チームA</th><td colspan="3">${esc(g.teams[0].name)}</td><th style="width:18mm">チームB</th><td colspan="3">${esc(g.teams[1].name)}</td></tr>
    <tr><th>大会名</th><td colspan="3">${esc(g.comp)}</td><th>カテゴリー</th><td>${esc(g.cat)}</td><th style="width:16mm">試合番号</th><td>${esc(g.no)}</td></tr>
-   <tr><th>日付</th><td>${esc(g.date)}</td><th style="width:14mm">時刻</th><td>${esc(g.time)}</td><th>コート</th><td>${esc(g.court)}</td><th>試合時間</th><td>${g.gmin}分・${g.lim}点</td></tr>
+   <tr><th>日付</th><td>${esc(g.date)}</td><th style="width:14mm">時刻</th><td>${esc(g.time)}</td><th>コート</th><td>${esc(g.court)}</td><th>試合時間</th><td>${+g.gmin||10}分・${+g.lim||21}点</td></tr>
    <tr><th>審判1</th><td colspan="3">${esc(g.refs.r1)}</td><th>審判2</th><td colspan="3">${esc(g.refs.r2)}</td></tr>
    <tr><th>スーパーバイザー</th><td colspan="3">${esc(g.refs.sup)}</td><th colspan="2">最初のポゼッション<br>（コインフリップ）</th><td colspan="2">${g.first==null?'':g.first?'チームB':'チームA'}</td></tr></table>
    <div class="bd"><div>${team(0)}${team(1)}</div><div><div style="text-align:center;font-weight:700;font-size:8pt;margin-bottom:1mm">ランニングスコア</div><div class="rs" style="grid-template-columns:1fr 1fr">${rs}</div></div></div>
